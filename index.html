@@ -25,7 +25,7 @@ input[type=range]{width:100%;accent-color:#f90}output{text-align:right;color:#99
 <div class="row"><button id="save">Сохранить пресет</button><button id="load">Загрузить</button><button id="dice">Другой шум</button></div>
 <div id="ctl"></div></div>
 <div id="main"><div id="bar"><button class="p" id="open">Открыть фото или видео</button><button id="exp">Экспорт JPEG</button><button id="all">Экспорт всех (ZIP)</button><button id="cmp">Зажать: оригинал</button><button id="zoom">100%</button><select id="ar" title="Обрезка по соотношению сторон" aria-label="Соотношение сторон"><option value="0">Без обрезки</option><option value="1.3333" selected>4:3</option><option value="1.5">3:2</option><option value="1.7778">16:9</option><option value="2.3333">21:9</option><option value="1.25">5:4</option><option value="1">1:1</option></select><select id="ori" aria-label="Ориентация кадра"><option value="">Как в оригинале</option><option value="h">Горизонтально</option><option value="v">Вертикально</option></select><select id="fps" aria-label="Кадров в секунду" hidden><option value="8">8 fps</option><option value="10">10 fps</option><option value="12">12 fps</option><option value="15" selected>15 fps</option><option value="20">20 fps</option><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option></select><button id="stop" hidden>Отменить</button><span id="status">Перетащите фото или видео в окно</span></div>
-<div id="view"><canvas id="out"></canvas></div><div id="tl" hidden style="display:flex;gap:8px;padding:4px 16px;align-items:center"><button id="play">Проиграть</button><input type="range" id="seek" min="0" step="0.01" value="0" aria-label="Кадр для предпросмотра"><output id="time"></output></div><div id="strip"></div></div>
+<div id="view"><canvas id="out"></canvas></div><div id="tl" hidden style="display:flex;gap:8px;padding:4px 16px;align-items:center"><button id="play">Проиграть</button><button id="listen">Послушать</button><input type="range" id="seek" min="0" step="0.01" value="0" aria-label="Кадр для предпросмотра"><output id="time"></output></div><div id="strip"></div></div>
 <input type="file" id="fi" accept="image/*,video/*" multiple hidden><input type="file" id="pi" accept=".json" hidden>
 <script>
 'use strict';
@@ -41,6 +41,7 @@ const G=[
 ['Шум',[['nl','Яркостный',0,0.15,0.002,.018],['nc','Цветной',0,0.2,0.002,.025],['nsh','Сильнее в тенях',0,1,0.01,.75],['nsize','Размер зерна',1,4,0.1,1.3],['band','Полосы матрицы',0,0.05,0.001,0],['hot','Горячие пиксели',0,1,0.01,0]]],
 ['Обработка камеры',[['nr','Шумодав (акварель)',0,1,0.01,.35],['sharp','Перешарп',0,3,0.05,.9],['rad','Радиус ореолов',0.5,4,0.1,1.3],['cbl','Расплывание цвета',0,8,0.1,2]]],
 ['Interlace',[['il','Сдвиг полей, px',-60,60,1,0],['ilv','Сдвиг по вертикали, px',-20,20,1,0],['ilm','Сила эффекта',0,1,0.01,1],['ill','Строк в кадре',120,1080,10,480],['ilj','Дрожание строк, px',0,8,0.1,0],['ild','Затемнить 2-е поле',0,0.6,0.01,0],['ilmode','Гребёнка / смешать / 1 поле',0,2,1,0]]],
+['Звук видео',[['au','Шакал',0,1,0.01,.6],['aclip','Перегруз',0,1,0.01,.3],['ahiss','Шипение',0,1,0.01,.2]]],
 ['JPEG и дата',[['jq','Качество JPEG',5,97,1,82],['gen','Пережатий',1,6,1,1],['date','Дата: нет / рыжая / жёлтая',0,2,1,0]]]
 ];
 const DEF={};G.forEach(g=>g[1].forEach(c=>DEF[c[0]]=c[5]));
@@ -56,10 +57,10 @@ const PRE={
 'Видео: зимний закат':{mp:0.4,up:2,exp:-.3,contrast:.2,shm:.2,line:1.3,purple:1,bloom:.6,il:4,ill:480,sharp:1.5,cbl:4,nl:.02,nc:.02,jq:65},
 'Сумерки без вспышки':{mp:0.3,up:2,exp:-1.1,dehdr:.7,clip:.1,lift:.04,sat:.45,temp:-.15,nl:.013,nc:.012,nsize:1.5,nr:.5,sharp:1.3,jq:60},
 'Снегопад со вспышкой':{exp:-.1,clip:.25,flash:.35,fdark:.3,temp:-.12,shb:.35,shm:.15,orbs:.6,vig:.3,bloom:.5},
-'Чистый лист':Object.fromEntries(['dehdr','clip','lift','contrast','shm','shb','soft','corner','ca','bloom','purple','veil','vig','nl','nc','nr','sharp','cbl'].map(k=>[k,0]).concat([['sat',1],['jq',95],['mp',7]]))
+'Чистый лист':Object.fromEntries(['dehdr','clip','lift','contrast','shm','shb','soft','corner','ca','bloom','purple','veil','vig','nl','nc','nr','sharp','cbl','au','aclip','ahiss'].map(k=>[k,0]).concat([['sat',1],['jq',95],['mp',7]]))
 };
 let P={...DEF},seed=1,files=[],cur=-1,src=null,busy=false,again=false,shown=null,orig=null;
-for(const [name,list] of G){const d=document.createElement('details');d.open=/Тон|тон|Оптика|Шум/.test(name);d.innerHTML='<summary>'+name+'</summary>';
+for(const [name,list] of G){const d=document.createElement('details');d.open=/Тон|тон|Оптика|Шум|Звук/.test(name);d.innerHTML='<summary>'+name+'</summary>';
  for(const [k,l,a,b,s] of list){const e=document.createElement('label');e.innerHTML=`<span>${l}</span><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"><output id="o_${k}"></output>`;d.appendChild(e);
   const r=e.querySelector('input');r.oninput=()=>{P[k]=+r.value;e.querySelector('output').value=r.value;if(k==='mp'||k==='crop')src=null;render()};
   r.ondblclick=()=>{r.value=DEF[k];r.oninput()}}
@@ -226,7 +227,7 @@ async function grab(v,t){const done=once(v,'seeked');v.currentTime=Math.min(t,Ma
 const load=async f=>{if(!isVid(f))return createImageBitmap(f,{imageOrientation:'from-image'});const m=await openVid(f);return grab(m.v,m.t)};
 const tstr=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
 async function videoUI(f){const is=!!f&&isVid(f);$('tl').hidden=$('fps').hidden=!is;$('exp').textContent=is?'Экспорт видео':'Экспорт JPEG';if(!is)return;const m=await openVid(f);$('seek').max=m.v.duration;$('seek').value=m.t;$('time').value=tstr(m.t)+' / '+tstr(m.v.duration)}
-async function select(i){await stopPlay();cur=i;fn=0;[...$('strip').children].forEach((e,j)=>e.className=i===j?'on':'');$('status').textContent='Обрабатываю…';
+async function select(i){stopListen();await stopPlay();cur=i;fn=0;[...$('strip').children].forEach((e,j)=>e.className=i===j?'on':'');$('status').textContent='Обрабатываю…';
  try{await lock;bmp=await load(files[i]);src=null;await videoUI(files[i]);if(isVid(files[i]))fn=Math.floor((await openVid(files[i])).t*+$('fps').value);await render()}catch(e){$('status').textContent='Не удалось открыть файл. Для фото нужен JPEG (HEIC только в Safari), для видео MP4 или WebM.'}}
 function addFiles(l){if(exporting)return;const start=files.length;for(const f of l){const v=isVid(f);if(!v&&!/^image\/|\.hei[cf]$/i.test(f.type||f.name))continue;const i=files.push(f)-1,im=new Image();im.alt=f.name;
  if(v)openVid(f).then(async m=>{const c=await grab(m.v,0);im.src=c.toDataURL('image/jpeg',.6)}).catch(()=>{});else im.src=URL.createObjectURL(f);
@@ -258,23 +259,38 @@ $('seek').oninput=async()=>{await stopPlay();want=+$('seek').value;if(seeking||e
 $('play').onclick=()=>{if(playing){playing=false;return}if(seeking)return;playing=true;$('play').textContent='Пауза';
  playP=(async()=>{try{const m=await openVid(files[cur]),fps=+$('fps').value;while(playing){m.t=(m.t+1/fps)%m.v.duration;fn=Math.floor(m.t*fps);$('seek').value=m.t;$('time').value=tstr(m.t)+' / '+tstr(m.v.duration);await lock;bmp=await grab(m.v,m.t);src=null;await render();await new Promise(requestAnimationFrame)}}
  catch(e){$('status').textContent='Ошибка: '+e.message}playing=false;$('play').textContent='Проиграть'})()};
+// дешёвый микрофон: моно, узкая полоса, перегруз, низкая частота дискретизации, мало бит, шипение
+function shakal(ac,buf,from=0,dur=Infinity){const sr=buf.sampleRate,a=Math.floor(from*sr),n=Math.max(1,Math.floor(Math.min(buf.length-a,dur*sr))),out=ac.createBuffer(1,n,sr),o=out.getChannelData(0),ch=[...Array(buf.numberOfChannels)].map((_,i)=>buf.getChannelData(i));
+ const q=P.au,cl=P.aclip,hs=P.ahiss,step=Math.pow(sr/4500,q),levels=Math.pow(2,15-q*11),mu=Math.log(256),drive=1+cl*cl*25;
+ const hp=Math.exp(-2*Math.PI*(20+q*400)/sr),lp=1-Math.exp(-2*Math.PI*Math.min(sr*.45,18000*Math.pow(.17,q))/sr),clean=!q&&!cl&&!hs;
+ let px=0,h=0,held=0,ph=step,l1=0,l2=0;
+ for(let i=0;i<n;i++){let x=0;for(const c of ch)x+=c[a+i];x/=ch.length;if(clean){o[i]=x;continue}
+  h=hp*(h+x-px);px=x;let y=Math.max(-1,Math.min(1,h*drive));
+  if(++ph>=step){ph-=step;const m=Math.sign(y)*Math.log1p(255*Math.abs(y))/mu,k=Math.round(m*levels/2)/(levels/2);held=Math.sign(k)*Math.expm1(Math.abs(k)*mu)/255}
+  l1+=lp*(held+(Math.random()-.5)*hs*.12-l1);l2+=lp*(l1-l2);o[i]=l2*(1-cl*.35)}
+ return out}
+let lac=null;const stopListen=()=>{lac?.close();lac=null;$('listen').textContent='Послушать'};
+$('listen').onclick=async()=>{if(lac)return stopListen();const AC=window.AudioContext||window.webkitAudioContext,ac=lac=new AC();ac.resume();$('listen').textContent='Стоп';
+ try{const f=files[cur],m=await openVid(f);m.a??=await ac.decodeAudioData(await f.arrayBuffer());if(lac!==ac)return;
+  const node=ac.createBufferSource();node.buffer=shakal(ac,m.a,Math.min(m.t,Math.max(0,m.a.duration-1)),6);node.connect(ac.destination);node.onended=()=>{if(lac===ac)stopListen()};node.start()}
+ catch{if(lac===ac){stopListen();$('status').textContent='Звук этого видео прочитать не получилось'}}};
 let cancel=false;$('stop').onclick=()=>cancel=true;
-function lockUI(on){exporting=on;for(const e of document.querySelectorAll('#bar button,#bar select,#seek,#play'))if(e.id!=='stop')e.disabled=on;$('side').style.pointerEvents=$('strip').style.pointerEvents=on?'none':'';$('side').inert=on;$('stop').hidden=!on}
+function lockUI(on){exporting=on;for(const e of document.querySelectorAll('#bar button,#bar select,#seek,#play,#listen'))if(e.id!=='stop')e.disabled=on;$('side').style.pointerEvents=$('strip').style.pointerEvents=on?'none':'';$('side').inert=on;$('stop').hidden=!on}
 // 1) каждый кадр проходит через фильтр, 2) готовые кадры записываются в реальном времени вместе со звуком
 async function exportVideo(f){if(exporting)return;
  const mime=window.MediaRecorder&&['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  if(!mime){$('status').textContent='Этот браузер не умеет записывать видео';return}
  const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();ac.resume(); // создаётся сразу по клику, иначе Safari не даст звук
  cancel=false;lockUI(true);const seed0=seed;let rec,snd,stream,wake;navigator.wakeLock?.request('screen').then(w=>{if(exporting)wake=w;else w.release()}).catch(()=>{});
- try{await stopPlay();await lock;const m=await openVid(f),fps=+$('fps').value,n=Math.max(1,Math.round(m.v.duration*fps)),frames=[];let W,H;
+ try{stopListen();await stopPlay();await lock;const m=await openVid(f),fps=+$('fps').value,n=Math.max(1,Math.round(m.v.duration*fps)),frames=[];let W,H;
   for(let i=0;i<n&&!cancel;i++){bmp=await grab(m.v,(i+.5)/fps);fn=i;src=prepare(bmp);shown=await process(bmp,src);paint(shown.canvas);
    if(!i){W=shown.canvas.width&~1;H=shown.canvas.height&~1}frames.push(shown.blob);$('status').textContent=`Обработка кадра ${i+1} из ${n}`}
   if(cancel){$('status').textContent='Экспорт отменён';return}
   let audio=null;try{audio=await ac.decodeAudioData(await f.arrayBuffer())}catch{}
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(await createImageBitmap(frames[0]),0,0);
   stream=c.captureStream(fps);
-  if(audio){const dest=ac.createMediaStreamDestination();snd=ac.createBufferSource();snd.buffer=audio;snd.connect(dest);stream.addTrack(dest.stream.getAudioTracks()[0])}
-  const chunks=[];rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(40e6,Math.max(8e6,W*H*fps*.6))});rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  if(audio){const dest=ac.createMediaStreamDestination();snd=ac.createBufferSource();snd.buffer=shakal(ac,audio);snd.connect(dest);stream.addTrack(dest.stream.getAudioTracks()[0])}
+  const chunks=[];rec=new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:96000,videoBitsPerSecond:Math.min(40e6,Math.max(8e6,W*H*fps*.6))});rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   const stopped=new Promise((ok,no)=>{rec.onstop=ok;rec.onerror=()=>no(new Error('сбой записи'))});
   rec.start();snd?.start();const t0=performance.now(),until=k=>new Promise(r=>setTimeout(r,Math.max(0,t0+k*1000/fps-performance.now())));
   for(let i=0;i<n&&!cancel;i++){const im=await createImageBitmap(frames[i]);await until(i);x.drawImage(im,0,0);im.close();$('status').textContent=`Запись ${i+1} из ${n}. Не сворачивайте вкладку`}
